@@ -319,6 +319,51 @@ class LlmIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("response_format", calls[0])
         self.assertNotIn("response_format", calls[1])
 
+    async def test_chat_uses_modern_token_limit_and_no_temperature(self) -> None:
+        calls: list[dict] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            calls.append(json.loads(request.content))
+            return httpx.Response(200, json={"choices": [{"message": {"content": '{"answer": "ok"}'}}]})
+
+        settings = Settings(ai_api_key="sk-test", ai_model="gpt-6-luna", ai_base_url="https://llm.example/v1")
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            engine = make_engine(settings, http)
+            await engine._chat([{"role": "user", "content": "hi"}])
+        self.assertEqual(len(calls), 1)
+        self.assertIn("max_completion_tokens", calls[0])
+        self.assertNotIn("max_tokens", calls[0])
+        self.assertNotIn("temperature", calls[0])
+
+    async def test_chat_falls_back_to_max_tokens_for_legacy_servers(self) -> None:
+        calls: list[dict] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content)
+            calls.append(body)
+            if "max_completion_tokens" in body:
+                return httpx.Response(
+                    400,
+                    json={
+                        "error": {
+                            "message": "Unsupported parameter: 'max_completion_tokens' is not supported with this model.",
+                            "param": "max_completion_tokens",
+                            "code": "unsupported_parameter",
+                        }
+                    },
+                )
+            return httpx.Response(200, json={"choices": [{"message": {"content": '{"answer": "ok"}'}}]})
+
+        settings = Settings(ai_api_key="sk-test", ai_model="legacy-model", ai_base_url="https://llm.example/v1")
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            engine = make_engine(settings, http)
+            content = await engine._chat([{"role": "user", "content": "hi"}])
+        self.assertEqual(json.loads(content)["answer"], "ok")
+        self.assertEqual(len(calls), 2)
+        self.assertIn("max_completion_tokens", calls[0])
+        self.assertEqual(calls[1].get("max_tokens"), 2000)
+        self.assertNotIn("max_completion_tokens", calls[1])
+
     async def test_auth_failure_maps_to_llm_auth(self) -> None:
         def handler(_request: httpx.Request) -> httpx.Response:
             return httpx.Response(401, json={"error": "bad key"})
@@ -353,6 +398,7 @@ class LlmIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["model"], "test-model")
         self.assertEqual(result["cited_evidence_ids"], ["E1"])
         self.assertEqual(result["confidence"], 0.82)
+        self.assertGreaterEqual({item["kind"] for item in result["generated_queries"]}, {"promql", "logql", "traceql"})
         self.assertEqual(result["evidence"][0]["id"], "E1")  # evidence stays server-owned
         self.assertFalse(result["degraded"])
 

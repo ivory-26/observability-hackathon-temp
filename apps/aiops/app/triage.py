@@ -891,41 +891,75 @@ class TriageEngine:
         if not settings.llm_enabled:
             raise LLMError("llm_not_configured")
         headers = {"Authorization": f"Bearer {settings.ai_api_key}", "Content-Type": "application/json"}
-        payload: dict[str, Any] = {
-            "model": settings.ai_model,
-            "messages": messages,
-            "temperature": 0.1,
-            "max_tokens": 900,
-            "stream": False,
-        }
-        if use_json_mode:
-            payload["response_format"] = {"type": "json_object"}
         url = f"{settings.ai_base_url}/chat/completions"
-        try:
-            response = await self.http.post(url, headers=headers, json=payload, timeout=settings.ai_timeout_seconds)
-        except httpx.TimeoutException as exc:
-            raise LLMError("llm_timeout") from exc
-        except httpx.HTTPError as exc:
-            raise LLMError("llm_unavailable", type(exc).__name__) from exc
-        if response.status_code in (400, 422) and use_json_mode:
-            # Some OpenAI-compatible servers reject response_format; retry once without it.
-            return await self._chat(messages, use_json_mode=False)
-        if response.status_code in (401, 403):
-            raise LLMError("llm_auth", str(response.status_code))
-        if response.status_code == 429:
-            raise LLMError("llm_rate_limited")
-        if response.status_code >= 500:
-            raise LLMError("llm_unavailable", str(response.status_code))
-        if response.status_code >= 400:
-            raise LLMError("llm_bad_request", str(response.status_code))
+        # Newer OpenAI models require max_completion_tokens and reject a custom
+        # temperature; older OpenAI-compatible servers may still expect max_tokens
+        # and/or reject response_format. Negotiate those options on 400/422.
+        token_param = "max_completion_tokens"
+        json_mode = use_json_mode
+        for _ in range(4):
+            payload: dict[str, Any] = {
+                "model": settings.ai_model,
+                "messages": messages,
+                # Reasoning models may spend several hundred tokens thinking before
+                # emitting the JSON answer; keep enough headroom to avoid truncation.
+                token_param: 2000,
+                "stream": False,
+            }
+            if json_mode:
+                payload["response_format"] = {"type": "json_object"}
+            try:
+                response = await self.http.post(url, headers=headers, json=payload, timeout=settings.ai_timeout_seconds)
+            except httpx.TimeoutException as exc:
+                raise LLMError("llm_timeout") from exc
+            except httpx.HTTPError as exc:
+                raise LLMError("llm_unavailable", type(exc).__name__) from exc
+            if response.status_code in (400, 422):
+                hint, param = self._error_hint(response)
+                if json_mode and (param == "response_format" or "response_format" in hint or "json_object" in hint):
+                    json_mode = False
+                    continue
+                if token_param == "max_completion_tokens" and (
+                    param in {"max_completion_tokens", "max_tokens"}
+                    or "max_completion_tokens" in hint
+                    or "max_tokens" in hint
+                ):
+                    token_param = "max_tokens"
+                    continue
+                if token_param == "max_tokens" and ("max_completion_tokens" in hint or param == "max_completion_tokens"):
+                    token_param = "max_completion_tokens"
+                    continue
+                raise LLMError("llm_bad_request", str(response.status_code))
+            if response.status_code in (401, 403):
+                raise LLMError("llm_auth", str(response.status_code))
+            if response.status_code == 429:
+                raise LLMError("llm_rate_limited")
+            if response.status_code >= 500:
+                raise LLMError("llm_unavailable", str(response.status_code))
+            if response.status_code >= 400:
+                raise LLMError("llm_bad_request", str(response.status_code))
+            try:
+                body = response.json()
+                content = body["choices"][0]["message"]["content"]
+            except (ValueError, KeyError, IndexError, TypeError) as exc:
+                raise LLMError("llm_bad_output", "missing choices") from exc
+            if not isinstance(content, str) or not content.strip():
+                raise LLMError("llm_bad_output", "empty content")
+            return content
+        raise LLMError("llm_bad_request", "parameter negotiation failed")
+
+    @staticmethod
+    def _error_hint(response: httpx.Response) -> tuple[str, str]:
+        """Extract a lowercase error hint and offending parameter name from an HTTP error."""
         try:
             body = response.json()
-            content = body["choices"][0]["message"]["content"]
-        except (ValueError, KeyError, IndexError, TypeError) as exc:
-            raise LLMError("llm_bad_output", "missing choices") from exc
-        if not isinstance(content, str) or not content.strip():
-            raise LLMError("llm_bad_output", "empty content")
-        return content
+        except ValueError:
+            return response.text.lower(), ""
+        err = body.get("error") if isinstance(body, dict) else None
+        if isinstance(err, dict):
+            hint = " ".join(str(err.get(key) or "") for key in ("message", "code", "type")).lower()
+            return hint, str(err.get("param") or "").lower()
+        return str(body).lower(), ""
 
     async def llm_triage(
         self, bundle: dict[str, Any], evidence: list[dict[str, Any]], symptom: str | None
@@ -981,14 +1015,20 @@ class TriageEngine:
         if request.use_llm and settings.llm_enabled:
             try:
                 llm = await self.llm_triage(bundle, evidence, request.symptom)
+                llm_queries = [item.model_dump() for item in llm.generated_queries]
+                present_kinds = {item["kind"] for item in llm_queries}
+                merged_queries = list(llm_queries)
+                for fallback in heuristic["generated_queries"]:
+                    if fallback["kind"] not in present_kinds:
+                        merged_queries.append(fallback)
+                        present_kinds.add(fallback["kind"])
                 advice = {
                     "summary": llm.summary,
                     "likely_cause": llm.likely_cause,
                     "category": llm.category,
                     "confidence": round(max(0.05, min(0.95, llm.confidence)), 2),
                     "next_steps": llm.next_steps,
-                    "generated_queries": [item.model_dump() for item in llm.generated_queries]
-                    or heuristic["generated_queries"],
+                    "generated_queries": merged_queries,
                 }
                 cited_ids = llm.evidence_ids
                 mode = "llm"

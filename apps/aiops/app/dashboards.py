@@ -803,7 +803,7 @@ def build_service_dashboard(
                 decimals=decimals,
                 description=desc,
                 no_value=no_value,
-                graph_mode="none" if is_alert_count else "area",
+                graph_mode="none",
             )
         )
     y += 6

@@ -197,6 +197,9 @@
           "values": false
         },
         "showPercentChange": false,
+        "text": {
+          "valueSize": 30
+        },
         "textMode": "auto",
         "wideLayout": true
       },
@@ -270,6 +273,9 @@
           "values": false
         },
         "showPercentChange": false,
+        "text": {
+          "valueSize": 30
+        },
         "textMode": "auto",
         "wideLayout": true
       },
@@ -343,6 +349,9 @@
           "values": false
         },
         "showPercentChange": false,
+        "text": {
+          "valueSize": 30
+        },
         "textMode": "auto",
         "wideLayout": true
       },
@@ -420,6 +429,9 @@
           "values": false
         },
         "showPercentChange": false,
+        "text": {
+          "valueSize": 30
+        },
         "textMode": "auto",
         "wideLayout": true
       },

@@ -157,7 +157,7 @@ def build_platform_overview(s: Settings) -> dict[str, Any]:
                 decimals=decimals,
                 steps=steps,
                 description=desc,
-                graph_mode="none" if instant else "area",
+                graph_mode="none",
                 max_value=1 if unit == "percentunit" else None,
                 no_value="No data",
             )
@@ -1081,7 +1081,7 @@ def build_synthetic_monitoring(s: Settings) -> dict[str, Any]:
                 steps=steps,
                 max_value=1 if unit == "percentunit" else None,
                 description=desc,
-                graph_mode="none" if title in ("Failing checks", "Checks configured") else "area",
+                graph_mode="none",
                 no_value="No checks",
             )
         )

@@ -84,13 +84,14 @@ def stat_panel(
     mappings: list[dict[str, Any]] | None = None,
     description: str = "",
     color_mode: str = "value",
-    graph_mode: str = "area",
+    graph_mode: str = "none",
     text_mode: str = "auto",
     no_value: str | None = None,
     links: list[dict[str, Any]] | None = None,
     color: dict[str, Any] | None = None,
     min_value: float | None = None,
     max_value: float | None = None,
+    value_size: int = 30,
 ) -> dict[str, Any]:
     x, y, w, h = grid
     return {
@@ -120,6 +121,7 @@ def stat_panel(
             "percentChangeColorMode": "standard",
             "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": False},
             "showPercentChange": False,
+            "text": {"valueSize": value_size},
             "textMode": text_mode,
             "wideLayout": True,
         },

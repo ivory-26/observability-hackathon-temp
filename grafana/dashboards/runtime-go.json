@@ -179,7 +179,7 @@
       "id": 2,
       "options": {
         "colorMode": "value",
-        "graphMode": "area",
+        "graphMode": "none",
         "justifyMode": "auto",
         "orientation": "auto",
         "percentChangeColorMode": "standard",
@@ -191,6 +191,9 @@
           "values": false
         },
         "showPercentChange": false,
+        "text": {
+          "valueSize": 30
+        },
         "textMode": "auto",
         "wideLayout": true
       },
@@ -244,7 +247,7 @@
       "id": 3,
       "options": {
         "colorMode": "value",
-        "graphMode": "area",
+        "graphMode": "none",
         "justifyMode": "auto",
         "orientation": "auto",
         "percentChangeColorMode": "standard",
@@ -256,6 +259,9 @@
           "values": false
         },
         "showPercentChange": false,
+        "text": {
+          "valueSize": 30
+        },
         "textMode": "auto",
         "wideLayout": true
       },
@@ -309,7 +315,7 @@
       "id": 4,
       "options": {
         "colorMode": "value",
-        "graphMode": "area",
+        "graphMode": "none",
         "justifyMode": "auto",
         "orientation": "auto",
         "percentChangeColorMode": "standard",
@@ -321,6 +327,9 @@
           "values": false
         },
         "showPercentChange": false,
+        "text": {
+          "valueSize": 30
+        },
         "textMode": "auto",
         "wideLayout": true
       },
@@ -374,7 +383,7 @@
       "id": 5,
       "options": {
         "colorMode": "value",
-        "graphMode": "area",
+        "graphMode": "none",
         "justifyMode": "auto",
         "orientation": "auto",
         "percentChangeColorMode": "standard",
@@ -386,6 +395,9 @@
           "values": false
         },
         "showPercentChange": false,
+        "text": {
+          "valueSize": 30
+        },
         "textMode": "auto",
         "wideLayout": true
       },
